@@ -1,11 +1,11 @@
+```yaml
 name: Build Coldcord EXE
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'ColdcordDesktop-fixed.zip'
-      - '.github/workflows/build-exe.yml'
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Node.js
@@ -23,31 +23,69 @@ jobs:
         with:
           node-version: 22
 
-      - name: Extract Coldcord
+      - name: Find and extract project
         shell: pwsh
         run: |
-          Expand-Archive -Path "ColdcordDesktop-fixed.zip" -DestinationPath "." -Force
+          $zip = Get-ChildItem -Path "." -Filter "*.zip" -File | Select-Object -First 1
+
+          if ($zip) {
+            Write-Host "Found project ZIP: $($zip.Name)"
+            Expand-Archive -Path $zip.FullName -DestinationPath "unpacked" -Force
+            $searchPath = "unpacked"
+          } else {
+            Write-Host "No ZIP found. Searching repository directly."
+            $searchPath = "."
+          }
+
+          $projects = Get-ChildItem -Path $searchPath -Filter "package.json" -Recurse -File |
+            Where-Object { $_.FullName -notmatch 'node_modules|\\.git' }
+
+          $project = $null
+
+          foreach ($file in $projects) {
+            $json = Get-Content $file.FullName -Raw | ConvertFrom-Json
+            if ($json.scripts.dist) {
+              $project = $file.Directory.FullName
+              break
+            }
+          }
+
+          if (-not $project) {
+            throw "Could not find an Electron project with an npm run dist script."
+          }
+
+          Write-Host "Project found: $project"
+          "PROJECT_DIR=$project" >> $env:GITHUB_ENV
 
       - name: Install dependencies
-        working-directory: ColdcordDesktop
-        run: npm install
-
-      - name: Build EXE
-        working-directory: ColdcordDesktop
-        run: npm run dist
-
-      - name: Find installer
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "ColdcordDesktop/dist/*.exe" | Select-Object -First 1
+          Set-Location "$env:PROJECT_DIR"
+          npm install
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          Set-Location "$env:PROJECT_DIR"
+          npm run dist
+
+      - name: Find generated EXE
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:PROJECT_DIR" -Filter "*.exe" -Recurse -File |
+            Where-Object { $_.FullName -match '\\dist\\' } |
+            Select-Object -First 1
+
           if (-not $exe) {
-            throw "No EXE installer was generated!"
+            throw "No EXE was generated!"
           }
+
           "EXE_PATH=$($exe.FullName)" >> $env:GITHUB_ENV
 
-      - name: Publish release
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release create "coldcord-windows-$env:GITHUB_RUN_NUMBER" "$env:EXE_PATH" --title "Coldcord Windows Build $env:GITHUB_RUN_NUMBER" --notes "Coldcord Windows installer"
+          gh release create "coldcord-$env:GITHUB_RUN_NUMBER" "$env:EXE_PATH" --title "Coldcord Windows Build $env:GITHUB_RUN_NUMBER" --notes "Coldcord Windows installer"
+```
