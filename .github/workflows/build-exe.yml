@@ -1,12 +1,11 @@
-```yaml
 name: Build Coldcord EXE
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - ColdcordDesktop-fixed.zip
-      - .github/workflows/build-exe.yml
+      - 'ColdcordDesktop-fixed.zip'
+      - '.github/workflows/build-exe.yml'
 
 permissions:
   contents: write
@@ -16,14 +15,18 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Install Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Unpack project
-        run: Expand-Archive -Path ColdcordDesktop-fixed.zip -DestinationPath .
+      - name: Extract Coldcord
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "ColdcordDesktop-fixed.zip" -DestinationPath "." -Force
 
       - name: Install dependencies
         working-directory: ColdcordDesktop
@@ -33,9 +36,18 @@ jobs:
         working-directory: ColdcordDesktop
         run: npm run dist
 
+      - name: Find installer
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "ColdcordDesktop/dist/*.exe" | Select-Object -First 1
+          if (-not $exe) {
+            throw "No EXE installer was generated!"
+          }
+          "EXE_PATH=$($exe.FullName)" >> $env:GITHUB_ENV
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: pwsh
         run: |
-          gh release create "coldcord-windows-$env:GITHUB_RUN_NUMBER" ColdcordDesktop/dist/*.exe --title "Coldcord Windows build $env:GITHUB_RUN_NUMBER" --notes "Coldcord Windows installer"
-```
+          gh release create "coldcord-windows-$env:GITHUB_RUN_NUMBER" "$env:EXE_PATH" --title "Coldcord Windows Build $env:GITHUB_RUN_NUMBER" --notes "Coldcord Windows installer"
