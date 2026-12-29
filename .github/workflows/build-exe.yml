@@ -8,7 +8,7 @@ name: Build Coldcord EXE
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,17 +26,8 @@ jobs:
       - name: Find project
         shell: pwsh
         run: |
-          $zip = Get-ChildItem -Path . -Filter "*.zip" -File -Recurse | Select-Object -First 1
-
-          if ($zip) {
-            Expand-Archive -Path $zip.FullName -DestinationPath "./project" -Force
-          } else {
-            New-Item -ItemType Directory -Force -Path "./project" | Out-Null
-            Copy-Item -Path "./*" -Destination "./project" -Recurse -Force -Exclude ".git","project"
-          }
-
-          $pkg = Get-ChildItem "./project" -Filter "package.json" -Recurse -File |
-            Where-Object { $_.FullName -notmatch "node_modules" } |
+          $pkg = Get-ChildItem -Path . -Filter "package.json" -File -Recurse |
+            Where-Object { $_.FullName -notmatch "node_modules|\.git" } |
             Select-Object -First 1
 
           if (!$pkg) {
@@ -51,7 +42,7 @@ jobs:
           Set-Location "$env:PROJECT_DIR"
           npm install
 
-      - name: Build installer
+      - name: Build EXE
         shell: pwsh
         run: |
           Set-Location "$env:PROJECT_DIR"
