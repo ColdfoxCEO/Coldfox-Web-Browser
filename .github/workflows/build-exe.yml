@@ -1,0 +1,41 @@
+```yaml
+name: Build Coldcord EXE
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ColdcordDesktop-fixed.zip
+      - .github/workflows/build-exe.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unpack project
+        run: Expand-Archive -Path ColdcordDesktop-fixed.zip -DestinationPath .
+
+      - name: Install dependencies
+        working-directory: ColdcordDesktop
+        run: npm install
+
+      - name: Build EXE
+        working-directory: ColdcordDesktop
+        run: npm run dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "coldcord-windows-$env:GITHUB_RUN_NUMBER" ColdcordDesktop/dist/*.exe --title "Coldcord Windows build $env:GITHUB_RUN_NUMBER" --notes "Coldcord Windows installer"
+```
